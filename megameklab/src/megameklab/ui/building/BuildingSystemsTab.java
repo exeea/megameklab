@@ -73,6 +73,10 @@ class BuildingSystemsTab extends JPanel {
     private final JSpinner combatHours = new JSpinner(new SpinnerNumberModel(0, 0, 24, 1));
     private final JCheckBox minimumCrew = new JCheckBox("Use minimum operating crew", true);
     private final JSpinner crewCount = new JSpinner(new SpinnerNumberModel(0, 0, Integer.MAX_VALUE, 1));
+    private final JSpinner officerCount = new JSpinner(new SpinnerNumberModel(0, 0, Integer.MAX_VALUE, 1));
+    private final JSpinner gunnerCount = new JSpinner(new SpinnerNumberModel(0, 0, Integer.MAX_VALUE, 1));
+    private final JSpinner marineCount = new JSpinner(new SpinnerNumberModel(0, 0, Integer.MAX_VALUE, 1));
+    private final JSpinner battleArmorCount = new JSpinner(new SpinnerNumberModel(0, 0, Integer.MAX_VALUE, 1));
     private final JPanel totals = new JPanel(new BorderLayout(8, 8));
     private final JTextArea report = new JTextArea();
     private final BuildingServicePanels servicePanels;
@@ -130,9 +134,21 @@ class BuildingSystemsTab extends JPanel {
         planning.add(combatHours);
         minimumCrew.setName("Use minimum operating crew");
         crewCount.setName("Building crew count");
+        officerCount.setName("Building officer count");
+        gunnerCount.setName("Building gunner count");
+        marineCount.setName("Building marine count");
+        battleArmorCount.setName("Building battle armor count");
         planning.add(minimumCrew);
         planning.add(new JLabel("Crew:"));
         planning.add(crewCount);
+        planning.add(new JLabel("of them officers:"));
+        planning.add(officerCount);
+        planning.add(new JLabel("gunners:"));
+        planning.add(gunnerCount);
+        planning.add(new JLabel("Marines:"));
+        planning.add(marineCount);
+        planning.add(new JLabel("Battle armor:"));
+        planning.add(battleArmorCount);
         totals.add(planning, BorderLayout.NORTH);
         report.setEditable(false);
         report.setName("Building construction report");
@@ -156,16 +172,27 @@ class BuildingSystemsTab extends JPanel {
         combatHours.addChangeListener(e -> refreshReport());
         minimumCrew.addActionListener(e -> applyCrew());
         crewCount.addChangeListener(e -> applyCrew());
+        officerCount.addChangeListener(e -> applyCrew());
+        gunnerCount.addChangeListener(e -> applyCrew());
+        marineCount.addChangeListener(e -> applyCrew());
+        battleArmorCount.addChangeListener(e -> applyCrew());
     }
 
     JPanel getTotalsPanel() {
         return totals;
     }
 
+    /** The crew and its officers and gunners as specified, or all three the minimum crew table's; the troops aboard. */
     private void applyCrew() {
         if (!refreshing) {
-            editor.getEntity().setCrewCount(minimumCrew.isSelected()
-                  ? AbstractBuildingEntity.CREW_FROM_MINIMUM_CREW_TABLE : (int) crewCount.getValue());
+            var entity = editor.getEntity();
+            boolean table = minimumCrew.isSelected();
+            int fromTable = AbstractBuildingEntity.CREW_FROM_MINIMUM_CREW_TABLE;
+            entity.setCrewCount(table ? fromTable : (int) crewCount.getValue());
+            entity.setOfficerCount(table ? fromTable : (int) officerCount.getValue());
+            entity.setGunnerCount(table ? fromTable : (int) gunnerCount.getValue());
+            entity.setNMarines((int) marineCount.getValue());
+            entity.setNBattleArmor((int) battleArmorCount.getValue());
             editor.scheduleRefresh();
         }
     }
@@ -217,8 +244,15 @@ class BuildingSystemsTab extends JPanel {
         depth.setValue(design.getDepth());
         depth.setEnabled(design.getSite() != BuildingDesign.Site.SURFACE);
         minimumCrew.setSelected(!entity.hasExplicitCrewCount());
+        var crew = entity.getCrewBreakdown();
         crewCount.setValue(entity.getNCrew());
+        officerCount.setValue(Math.max(0, crew.officers()));
+        gunnerCount.setValue(Math.max(0, crew.gunners()));
+        marineCount.setValue(entity.getNMarines());
+        battleArmorCount.setValue(entity.getNBattleArmor());
         crewCount.setEnabled(entity.hasExplicitCrewCount());
+        officerCount.setEnabled(entity.hasExplicitCrewCount());
+        gunnerCount.setEnabled(entity.hasExplicitCrewCount());
         refreshPlacement();
         refreshReport();
         refreshing = false;
@@ -239,7 +273,12 @@ class BuildingSystemsTab extends JPanel {
         text.append("%nMINIMUM OPERATING CREW%nCrew: %d   Gunners: %d   Officers: %d   Total: %d%n".formatted(
               crew.crew(), crew.gunners(), crew.officers(), crew.total()));
         if (entity.hasExplicitCrewCount()) {
-            text.append("Crew specified in unit file: %d%n".formatted(entity.getNCrew()));
+            var built = entity.getCrewBreakdown();
+            text.append("Crew specified: %d (%d crew, %d gunners, %d officers)%n".formatted(entity.getNCrew(),
+                  built.crew(), built.gunners(), built.officers()));
+        }
+        if (entity.getNMarines() + entity.getNBattleArmor() > 0) {
+            text.append("Aboard: %d marines, %d battle armor%n".formatted(entity.getNMarines(), entity.getNBattleArmor()));
         }
         text.append("Quarters are optional; staff may commute. Automated weapons use Gunnery 5.\n");
         text.append("%nHEAT & POWER%nEnergy weapon heat: %d   Heat dissipation: %d%n".formatted(
