@@ -51,7 +51,6 @@ import megamek.common.board.CubeCoords;
 import megamek.common.equipment.AmmoType;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.PowerGeneratorType;
-import megamek.common.equipment.WeaponType;
 import megamek.common.units.AbstractBuildingEntity;
 import megamek.common.units.BuildingConstruction;
 import megamek.common.units.BuildingDesign;
@@ -569,8 +568,7 @@ public class PrintBuilding extends PrintEntity {
             }
             entries.add(new InventoryGroup(first.getType().getInternalName(), first.getLocation(), rows,
                   group.stream().allMatch(m -> m.isDestroyed() || m.isMissing())));
-            Map<String, Long> placements = group.stream().filter(m -> m.getType() instanceof WeaponType)
-                  .map(this::mountDescription).filter(s -> !s.isBlank())
+            Map<String, Long> placements = group.stream().map(this::mountDescription).filter(s -> !s.isBlank())
                   .collect(Collectors.groupingBy(s -> s, LinkedHashMap::new, Collectors.counting()));
             if (!placements.isEmpty()) {
                 entries.add(note("mount-" + first.getType().getInternalName(), placements.entrySet().stream()
@@ -620,8 +618,11 @@ public class PrintBuilding extends PrintEntity {
     }
 
     private String mountDescription(Mounted<?> mount) {
+        var options = BuildingConstruction.mountOptions(building, mount.getType());
         String result = BuildingConstruction.isCapital(mount.getType()) ? "Upward (capital)"
-              : mount.isSponsonTurretMounted() ? "Roof turret (T)" : mount.getFacing() >= 0 && mount.getFacing() < 6
+              : options == BuildingConstruction.MountOptions.NOSE ? "N fixed"
+              : options.canUseRoofTurret() && mount.isSponsonTurretMounted() ? "Roof turret (T)"
+              : options.canFace() && mount.getFacing() >= 0 && mount.getFacing() < 6
               ? BuildingUtil.facingLabel(mount.getFacing()) + (mount.isPintleTurretMounted() ? " (P)" : " fixed") : "";
         return result + (building.getDesign().getAutomatedWeapons().contains(mount) ? "; auto, Gunnery 5" : "");
     }

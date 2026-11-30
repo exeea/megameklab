@@ -98,11 +98,11 @@ public final class BuildingUtil {
 
     public static int exteriorFacing(AbstractBuildingEntity entity, CubeCoords hex) {
         for (int side = 0; side < 6; side++) {
-            if (!entity.getInternalBuilding().getOriginalCoordsList().contains(hex.toOffset().translated(side).toCube())) {
+            if (BuildingConstruction.isExteriorFacing(entity, hex, side)) {
                 return side;
             }
         }
-        return 0;
+        return -1;
     }
 
     /** A cube translation, rather than an offset translation, keeps odd/even column adjacency intact. */

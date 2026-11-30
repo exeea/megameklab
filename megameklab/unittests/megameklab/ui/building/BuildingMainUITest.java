@@ -207,6 +207,29 @@ class BuildingMainUITest {
     }
 
     @Test
+    void searchlightPlacementIsEditableButAnAmmoBinHasNoMountControls() throws Exception {
+        var building = BuildingUtil.newBuilding();
+        var lamp = building.addEquipment(EquipmentType.get("Searchlight"), 0);
+        building.addEquipment(EquipmentType.get("IS Ammo AC/5"), 0);
+        SwingUtilities.invokeAndWait(() -> {
+            var editor = editor(building);
+            editor.showEquipment();
+            JTable table = find(editor, "Building equipment", JTable.class);
+            assertTrue(table.isCellEditable(0, 2));
+            assertTrue(table.isCellEditable(0, 3));
+            assertFalse(table.isCellEditable(1, 2));
+            assertFalse(table.isCellEditable(1, 3));
+            table.setValueAt("NE", 0, 2);
+            assertEquals(1, lamp.getFacing());
+            table.setValueAt("Roof turret", 0, 3);
+            assertTrue(lamp.isSponsonTurretMounted());
+            assertFalse(table.isCellEditable(0, 2));
+            table.setValueAt("Pintle", 0, 3);
+            assertFalse(lamp.isPintleTurretMounted());
+        });
+    }
+
+    @Test
     void pancakeSelectsHexAndFloorWithoutLeavingTheCurrentTab() throws Exception {
         var building = BuildingUtil.newBuilding();
         BuildingUtil.configure(building, BuildingType.HEAVY, IBuilding.FORTRESS, 3, 80, 0,

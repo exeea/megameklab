@@ -8,6 +8,7 @@ import static megameklab.ui.util.EquipmentTableModel.*;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -21,13 +22,13 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.TableCellEditor;
 
 import megamek.common.equipment.AmmoType;
 import megamek.common.equipment.BuildingEquipmentType;
 import megamek.common.equipment.EquipmentType;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.PowerGeneratorType;
-import megamek.common.equipment.WeaponType;
 import megamek.common.equipment.enums.StructureEngine;
 import megamek.common.exceptions.LocationFullException;
 import megamek.common.units.AbstractBuildingEntity;
@@ -44,7 +45,17 @@ class BuildingEquipmentTab extends JPanel {
     private final Database database;
     private List<Mounted<?>> mounts = List.of();
     private final Loadout model = new Loadout();
-    private final JTable table = new JTable(model);
+    private final JTable table = new JTable(model) {
+        @Override
+        public TableCellEditor getCellEditor(int row, int column) {
+            int field = convertColumnIndexToModel(column);
+            if (field == 2 || field == 3) {
+                var mount = mounts.get(convertRowIndexToModel(row));
+                return new DefaultCellEditor(new JComboBox<>(placementChoices(mount, field).toArray(String[]::new)));
+            }
+            return super.getCellEditor(row, column);
+        }
+    };
     private final JCheckBox allLocations = new JCheckBox("Show all hexes and floors");
 
     BuildingEquipmentTab(BuildingMainUI editor) {
@@ -60,8 +71,6 @@ class BuildingEquipmentTab extends JPanel {
         table.putClientProperty("terminateEditOnFocusLost", true);
         table.setRowHeight(24);
         table.getColumnModel().getColumn(0).setPreferredWidth(240);
-        table.getColumnModel().getColumn(2).setCellEditor(new DefaultCellEditor(new JComboBox<>(FACINGS)));
-        table.getColumnModel().getColumn(3).setCellEditor(new DefaultCellEditor(new JComboBox<>(MOUNTS)));
         loadout.add(new JScrollPane(table), BorderLayout.CENTER);
         JButton remove = new JButton("Remove selected equipment");
         remove.addActionListener(e -> {
@@ -132,6 +141,30 @@ class BuildingEquipmentTab extends JPanel {
         model.fireTableDataChanged();
     }
 
+    private List<String> placementChoices(Mounted<?> mount, int column) {
+        var entity = editor.getEntity();
+        var options = BuildingConstruction.mountOptions(entity, mount.getType());
+        var position = BuildingConstruction.position(entity, mount.getLocation());
+        var choices = new ArrayList<String>();
+        if (column == 2 && position != null) {
+            for (int side = 0; side < FACINGS.length; side++) {
+                if (BuildingConstruction.isExteriorFacing(entity, position.hex(), side)) {
+                    choices.add(FACINGS[side]);
+                }
+            }
+        } else if (column == 3) {
+            choices.add(MOUNTS[0]);
+            if (options.canUseRoofTurret() && position != null
+                  && position.level() == entity.getInternalBuilding().getHeight(position.hex()) - 1) {
+                choices.add(MOUNTS[1]);
+            }
+            if (options.canUsePintle()) {
+                choices.add(MOUNTS[2]);
+            }
+        }
+        return choices;
+    }
+
     private class Loadout extends AbstractTableModel {
         private static final String[] COLUMNS = { "Equipment", "Primary hex/level", "Facing", "Mount", "Size", "Shots", "Item tons", "Automated", "PCMT source (t)" };
 
@@ -158,13 +191,21 @@ class BuildingEquipmentTab extends JPanel {
         @Override
         public Object getValueAt(int row, int column) {
             Mounted<?> mount = mounts.get(row);
+            var options = BuildingConstruction.mountOptions(editor.getEntity(), mount.getType());
+            // A weapon enhancement (Artemis, a PPC capacitor) shows where its weapon is: it goes with it.
+            if (options == BuildingConstruction.MountOptions.LINKED_TURRET && mount.getLinked() != null
+                  && (column == 2 || column == 3)) {
+                mount = mount.getLinked();
+                options = BuildingConstruction.mountOptions(editor.getEntity(), mount.getType());
+            }
             return switch (column) {
                 case 0 -> mount.getName();
                 case 1 -> BuildingUtil.locationLabel(editor.getEntity(), mount.getLocation());
                 case 2 -> BuildingConstruction.isCapital(mount.getType()) ? "Upward"
-                      : mount.isSponsonTurretMounted() ? "360°"
-                      : mount.getType() instanceof WeaponType && mount.getFacing() >= 0 ? FACINGS[mount.getFacing() % 6] : "";
-                case 3 -> mount.getType() instanceof WeaponType
+                      : options == BuildingConstruction.MountOptions.NOSE ? FACINGS[0]
+                      : options.canUseRoofTurret() && mount.isSponsonTurretMounted() ? "360°"
+                      : options.canFace() && mount.getFacing() >= 0 ? BuildingUtil.facingLabel(mount.getFacing()) : "";
+                case 3 -> options.canUseRoofTurret()
                       ? MOUNTS[mount.isPintleTurretMounted() ? 2 : mount.isSponsonTurretMounted() ? 1 : 0] : "";
                 case 4 -> mount.getType().isVariableSize() ? mount.getSize() : "";
                 case 5 -> mount.getType() instanceof AmmoType ? mount.getBaseShotsLeft() : "";
@@ -178,8 +219,10 @@ class BuildingEquipmentTab extends JPanel {
         @Override
         public boolean isCellEditable(int row, int column) {
             EquipmentType equipment = mounts.get(row).getType();
-            return column == 1 || (column == 3 && equipment instanceof WeaponType)
-                  || (column == 2 && equipment instanceof WeaponType && !BuildingConstruction.isCapital(equipment)
+            var options = BuildingConstruction.mountOptions(editor.getEntity(), equipment);
+            return column == 1
+                  || (column == 3 && options.canUseRoofTurret() && options != BuildingConstruction.MountOptions.LINKED_TURRET)
+                  || (column == 2 && options.canFace() && options != BuildingConstruction.MountOptions.NOSE
                         && !mounts.get(row).isSponsonTurretMounted())
                   || (column == 4 && equipment.isVariableSize()) || (column == 5 && equipment instanceof AmmoType)
                   || (column == 7 && BuildingConstruction.canAutomate(equipment)) || (column == 8 && isPcmt(equipment));
@@ -187,7 +230,13 @@ class BuildingEquipmentTab extends JPanel {
 
         @Override
         public void setValueAt(Object value, int row, int column) {
+            if (!isCellEditable(row, column)) {
+                return;
+            }
             Mounted<?> mount = mounts.get(row);
+            if ((column == 2 || column == 3) && !placementChoices(mount, column).contains(value)) {
+                return;
+            }
             switch (column) {
                 case 1 -> {
                     int location = Entity.LOC_NONE;
@@ -287,8 +336,11 @@ class BuildingEquipmentTab extends JPanel {
                     }
                     int location = editor.selectedLocation();
                     getEntity().addEquipment(mount, location, false);
-                    mount.setFacing(BuildingConstruction.isCapital(equipment) ? -1
-                          : BuildingUtil.exteriorFacing(editor.getEntity(), editor.selectedHex()));
+                    var options = BuildingConstruction.mountOptions(editor.getEntity(), equipment);
+                    if (options.canFace()) {
+                        mount.setFacing(options == BuildingConstruction.MountOptions.NOSE ? 0
+                              : BuildingUtil.exteriorFacing(editor.getEntity(), editor.selectedHex()));
+                    }
                     if (equipment instanceof PowerGeneratorType generator) {
                         UnitUtil.resizeMount(mount, BuildingConstruction.generatorTons(editor.getEntity(), generator.getStructureEngine()));
                     }
