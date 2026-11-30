@@ -339,7 +339,7 @@ class BuildingEquipmentTab extends JPanel {
                     var options = BuildingConstruction.mountOptions(editor.getEntity(), equipment);
                     if (options.canFace()) {
                         mount.setFacing(options == BuildingConstruction.MountOptions.NOSE ? 0
-                              : BuildingUtil.exteriorFacing(editor.getEntity(), editor.selectedHex()));
+                              : BuildingConstruction.firstExteriorFacing(editor.getEntity(), editor.selectedHex()));
                     }
                     if (equipment instanceof PowerGeneratorType generator) {
                         UnitUtil.resizeMount(mount, BuildingConstruction.generatorTons(editor.getEntity(), generator.getStructureEngine()));

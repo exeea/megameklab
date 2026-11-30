@@ -96,15 +96,6 @@ public final class BuildingUtil {
         return facing < 0 || facing >= FACINGS.size() ? "?" : FACINGS.get(facing);
     }
 
-    public static int exteriorFacing(AbstractBuildingEntity entity, CubeCoords hex) {
-        for (int side = 0; side < 6; side++) {
-            if (BuildingConstruction.isExteriorFacing(entity, hex, side)) {
-                return side;
-            }
-        }
-        return -1;
-    }
-
     /** A cube translation, rather than an offset translation, keeps odd/even column adjacency intact. */
     public record SheetGrid(int columns, int rows, int shiftQ, int shiftRow) {
         public Coords position(CubeCoords hex) {
