@@ -1388,7 +1388,7 @@ public class SVGMassPrinter {
             return "None";
         }
 
-        private List<String> getQuirks(Entity entity) {
+        static List<String> getQuirks(Entity entity) {
             List<String> sj = new ArrayList<>();
             Quirks quirks = entity.getQuirks();
             for (Enumeration<IOptionGroup> optionGroups = quirks.getGroups(); optionGroups.hasMoreElements(); ) {
@@ -1396,7 +1396,7 @@ public class SVGMassPrinter {
                 if (quirks.count(optiongroup.getKey()) > 0) {
                     for (Enumeration<IOption> options = optiongroup.getOptions(); options.hasMoreElements(); ) {
                         IOption option = options.nextElement();
-                        if (option != null && option.booleanValue()) {
+                        if ((option != null) && option.booleanValue() && Quirks.isQuirkLegalFor(option, entity)) {
                             sj.add(option.getDisplayableNameWithValue());
                         }
                     }
@@ -1524,6 +1524,8 @@ public class SVGMassPrinter {
 
         /** Capture gameplay calculations before construction preparation removes ammo or adds implicit equipment. */
         UnitData(Entity entity) {
+            // Check the loaded design before the editor attaches a game and adjusts equipment.
+            this.quirks = getQuirks(entity);
             this.loadoutTons = calculateLoadoutTonnage(entity);
             ExportCalculationReport bvReport = new ExportCalculationReport();
             int calculatedBv = entity.getBvCalculator().calculateBV(true, true, bvReport);
@@ -1641,7 +1643,6 @@ public class SVGMassPrinter {
                   .map(bucket -> bucket.stream().map(SourceBookCode::getAbbrev).toList())
                   .toList();
             this.c3 = getC3Property(entity);
-            this.quirks = getQuirks(entity);
             this.features = getFeatures(entity, options);
             this.icon = getEntityIcon(entity);
             Map<String, Object> fluffMap = getFluffAttributes(entity);
